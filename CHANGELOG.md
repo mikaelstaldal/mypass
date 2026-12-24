@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.0 (2026-12-25)
+
+- Add browser vault site chooser and open-and-fill action
+
 ## 0.15.0 (2026-11-12)
 
 - Tune scrypt costs automatically for new vaults, or set them with `mypass init --log-n N --r R --p P`.

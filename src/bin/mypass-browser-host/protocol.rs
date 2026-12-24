@@ -82,10 +82,22 @@ impl<'a> From<&'a PasswordEntry> for Login<'a> {
     }
 }
 
+/// Browsable vault metadata; never includes a password.
+#[derive(Debug, Serialize)]
+pub struct Site<'a> {
+    pub name: &'a str,
+    pub username: &'a str,
+    pub url: &'a str,
+}
+
 /// A response (host → extension). Serialized with a `type` tag matching §6.
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Response<'a> {
+    Sites {
+        id: u64,
+        entries: Vec<Site<'a>>,
+    },
     Logins {
         id: u64,
         entries: Vec<Login<'a>>,

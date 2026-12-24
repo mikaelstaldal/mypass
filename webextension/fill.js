@@ -11,6 +11,9 @@
 
   browser.runtime.onMessage.addListener((msg) => {
     if (!msg || msg.type !== "mypass-fill") return;
+    if (msg.expectedOrigin && location.origin !== msg.expectedOrigin) {
+      return Promise.resolve({ filledPassword: false, filledUsername: false });
+    }
     return Promise.resolve(fill(msg.username, msg.password));
   });
 

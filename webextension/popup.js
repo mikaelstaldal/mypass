@@ -169,6 +169,7 @@ vaultEl.addEventListener("click", async () => {
     return;
   }
   renderVault(result.locked);
+  if (browsing) return;
   if (!result.locked) {
     showStatus("Vault unlocked.");
   } else if (wasLocked) {
@@ -202,6 +203,8 @@ function describeChallenge(result) {
   return realm ? host + " “" + realm + "”" : host;
 }
 
+let browsing = false;
+
 async function init() {
   let result;
   try {
@@ -210,6 +213,7 @@ async function init() {
     showStatus("Error: " + e.message, true);
     return;
   }
+  if (browsing) return;
   if (!result || result.error) {
     showStatus(result ? result.error : "No response from the MyPass host.", true);
     return;
@@ -247,3 +251,32 @@ async function init() {
 
 refreshVault();
 init();
+
+// Browsing is deliberate and independent of the current tab's origin.
+document.getElementById("browse").addEventListener("click", async () => {
+  browsing = true;
+  clearList();
+  showStatus("Loading vault entries…");
+  try {
+    const result = await browser.runtime.sendMessage({ cmd: "list-sites" });
+    if (result.error) throw new Error(result.error);
+    showStatus(result.entries.length ? "Choose a site to open and fill:" : "No entries with a URL.");
+    for (const entry of result.entries) {
+      renderAction(entry.name + (entry.username ? " — " + entry.username : "") + " — " + entry.url, async () => {
+        try {
+          const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(entry.url) ? entry.url : "https://" + entry.url);
+          if (url.protocol !== "https:" && !(url.protocol === "http:" &&
+              ["localhost", "127.0.0.1"].includes(url.hostname))) {
+            throw new Error("Only HTTPS and local development sites can be opened and filled.");
+          }
+          // This call must run directly from the click to retain the gesture.
+          const granted = await browser.permissions.request({ origins: [url.protocol + "//" + url.hostname + "/*"] });
+          if (!granted) throw new Error("Site permission is needed to fill the new tab.");
+          const opened = await browser.runtime.sendMessage({ cmd: "open-site", name: entry.name, url: entry.url });
+          if (opened.error) throw new Error(opened.error);
+          window.close();
+        } catch (e) { showStatus(e.message, true); }
+      });
+    }
+  } catch (e) { showStatus(e.message, true); }
+});

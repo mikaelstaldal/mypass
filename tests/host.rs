@@ -543,3 +543,26 @@ fn the_gesture_driven_match_ignores_the_realm() {
     assert!(resp.contains(r#""name":"multi-wiki""#), "{resp}");
     host.finish();
 }
+
+#[test]
+#[cfg(unix)]
+fn list_sites_releases_metadata_without_passwords() {
+    for cache_minutes in [0, 10] {
+        let fixture = Fixture::new(cache_minutes);
+        let mut host = Host::spawn_with_pinentry(&fixture);
+        let response = host.request(r#"{"id":71,"type":"list-sites"}"#);
+        let value: serde_json::Value = serde_json::from_str(&response).unwrap();
+        assert_eq!(value["type"], "sites");
+        assert_eq!(value["id"], 71);
+        let entries = value["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 3);
+        for entry in entries {
+            assert!(entry["name"].is_string());
+            assert!(entry["username"].is_string());
+            assert!(entry["url"].is_string());
+            assert!(entry.get("password").is_none());
+        }
+        assert!(!response.contains("s3cret"));
+        assert!(!response.contains("adm-pw"));
+    }
+}

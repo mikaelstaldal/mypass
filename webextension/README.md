@@ -174,3 +174,9 @@ when their `MYPASS_*` replacements are not set.
 - HTTP authentication is answered only on a top-level load in the active tab
   (see above). The realm is matched only against one an entry names itself;
   there is no way to have the browser record it for you when you sign in.
+
+Click **Browse vault** in the popup to list all entries with a URL, including their names and usernames.
+Choose one to open its URL in a new tab and fill that entry's login. Bare hostnames use HTTPS.
+Firefox asks for permission to fill the selected site if needed. Passwords are absent from the browsing list.
+Only HTTPS sites and HTTP loopback sites can be opened and filled; navigation to another origin cancels filling.
+The saved URL should point to the login page. As with the normal fill action, review and submit the filled form.

@@ -7,7 +7,8 @@
         font: 13px/1.4 system-ui, sans-serif;
         margin: 0;
         padding: 10px 12px;
-        min-width: 220px;
+        min-width: 300px;
+        max-width: 560px;
       }
       h1 {
         font-size: 13px;
@@ -22,6 +23,9 @@
         color: #c62828;
       }
       ul {
+        max-height: 380px;
+        overflow-y: auto;
+        overflow-wrap: anywhere;
         list-style: none;
         margin: 0;
         padding: 0;
@@ -83,6 +87,7 @@
     <ul id="list"></ul>
     <div id="footer">
       <button id="vault" hidden></button>
+      <button id="browse">Browse vault</button>
       <button id="settings">Settings</button>
     </div>
     <script src="popup.js"></script>

@@ -5,7 +5,7 @@
 //! stdout. It owns all secret handling: it prompts for the master passphrase
 //! via `pinentry`, decrypts the vault in-process, matches entries against the
 //! requesting origin by their `url`, and returns only the matching entries. It
-//! never lists the whole vault and never writes to it.
+//! lists URL metadata on explicit request and never writes to the vault.
 
 mod config;
 mod debug_log;
@@ -153,6 +153,7 @@ impl Host {
             Some("get-logins-strict-unlock") => {
                 self.get_logins(id, &request, Strictness::StrictUnlock)
             }
+            Some("list-sites") => self.list_sites(id),
             Some("unlock") => self.unlock(id),
             Some("lock") => {
                 self.relock();
@@ -171,6 +172,31 @@ impl Host {
             }
             .to_bytes(),
         }
+    }
+
+    fn list_sites(&mut self, id: u64) -> Vec<u8> {
+        if let Err(e) = self.ensure_unlocked() {
+            return unlock_error(id, e);
+        }
+        let entries = self
+            .cache
+            .as_ref()
+            .expect("unlocked")
+            .entries
+            .iter()
+            .filter_map(|entry| {
+                entry
+                    .url
+                    .as_deref()
+                    .filter(|url| !url.is_empty())
+                    .map(|url| protocol::Site {
+                        name: &entry.name,
+                        username: &entry.username,
+                        url,
+                    })
+            })
+            .collect();
+        Response::Sites { id, entries }.to_bytes()
     }
 
     fn get_logins(&mut self, id: u64, request: &Request, strictness: Strictness) -> Vec<u8> {

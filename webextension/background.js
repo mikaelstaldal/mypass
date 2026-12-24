@@ -95,7 +95,7 @@ function errorMessage(resp) {
 // function returns (§5.1 step 6). Returns what the popup should render, so a
 // page the script cannot reach becomes a message rather than a rejection the
 // popup would have to guess at.
-async function fillTab(tabId, entry) {
+async function fillTab(tabId, entry, expectedOrigin) {
   let result;
   try {
     await browser.tabs.executeScript(tabId, { file: "/fill.js" });
@@ -103,6 +103,7 @@ async function fillTab(tabId, entry) {
       type: "mypass-fill",
       username: entry.username,
       password: entry.password,
+      expectedOrigin,
     });
   } catch (e) {
     // Nothing fillable here: an error page, a viewer, a load still stalled on
@@ -256,10 +257,13 @@ async function lockVault() {
   // own dialog like any other challenge we do not answer. An unlock already
   // under way is no exception: the user asked for the vault shut.
   settleAllAuthChoices(false);
+  browsableSites = [];
   return { locked: true };
 }
 
 browser.runtime.onMessage.addListener((msg) => {
+  if (msg && msg.cmd === "list-sites") return listSites();
+  if (msg && msg.cmd === "open-site") return openSite(msg.name, msg.url);
   if (msg && msg.cmd === "fill-request") return fillFlow();
   if (msg && msg.cmd === "pick") return pick(msg.tabId, msg.name);
   if (msg && msg.cmd === "pick-auth") return pickAuth(msg.tabId, msg.name);
@@ -712,3 +716,56 @@ async function refreshAuthListeners(attempt) {
 browser.permissions.onAdded.addListener(() => refreshAuthListeners(0));
 browser.permissions.onRemoved.addListener(() => refreshAuthListeners(0));
 refreshAuthListeners(0);
+
+// Metadata is safe to show in the popup; credentials are fetched only after
+// navigation completes and the destination origin has been verified.
+let browsableSites = [];
+async function listSites() {
+  try {
+    const resp = await send({ type: "list-sites" });
+    if (resp.type === "error") return { error: errorMessage(resp) };
+    if (resp.type !== "sites") return { error: "Unexpected reply from the MyPass host." };
+    browsableSites = resp.entries;
+    return { entries: browsableSites };
+  } catch (e) { return { error: e.message }; }
+}
+
+async function openSite(name, url) {
+  if (!browsableSites.some(e => e.name === name && e.url === url)) {
+    return { error: "Selection expired; browse the vault again." };
+  }
+  let target;
+  try { target = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : "https://" + url); } catch (_) { return { error: "Invalid site URL." }; }
+  if (target.protocol !== "https:" && !(target.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(target.hostname))) {
+    return { error: "This site is not eligible for login filling." };
+  }
+  if (target.username || target.password) return { error: "Site URLs must not contain credentials." };
+  const tab = await browser.tabs.create({ url: "about:blank" });
+  const cleanup = () => {
+    browser.tabs.onUpdated.removeListener(updated);
+    browser.tabs.onRemoved.removeListener(removed);
+    clearTimeout(timer);
+  };
+  const removed = id => { if (id === tab.id) cleanup(); };
+  const updated = async (id, change, loaded) => {
+    if (id !== tab.id || change.status !== "complete") return;
+    if (loaded.url === "about:blank") return;
+    cleanup();
+    if (originForTab(loaded) !== target.origin) { setBadge(id, false); return; }
+    try {
+      const resp = await send({ type: "get-logins", origin: target.origin });
+      const entry = (resp.entries || []).find(e => e.name === name);
+      // Recheck after the host request, which can include a pinentry prompt.
+      const current = await browser.tabs.get(id);
+      if (!entry || originForTab(current) !== target.origin) { setBadge(id, false); return; }
+      await fillTab(id, entry, target.origin);
+    } catch (_) { setBadge(id, false); }
+  };
+  const timer = setTimeout(cleanup, 60000);
+  browser.tabs.onUpdated.addListener(updated);
+  browser.tabs.onRemoved.addListener(removed);
+  try { await browser.tabs.update(tab.id, { url: target.href }); }
+  catch (e) { cleanup(); return { error: e.message }; }
+  return { opened: true };
+}
