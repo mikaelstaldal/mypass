@@ -48,3 +48,8 @@ Error types are layered the same way: `scrypt_format::Error` → `vault::Error` 
 ## Other notes
 
 - The vault file format must not change without preserving backward compatibility — see CHANGELOG.md for the 0.2.0 rewrite which kept the format identical.
+
+## Versioning
+
+When done with a new feature, bugfix or other change, bump the version in Cargo.toml and Cargo.lock, and update CHANGELOG.md. 
+If the web extension is affected, also bump the version in webextension/manifest.json.
