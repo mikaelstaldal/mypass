@@ -14,7 +14,32 @@
     if (msg.expectedOrigin && location.origin !== msg.expectedOrigin) {
       return Promise.resolve({ filledPassword: false, filledUsername: false });
     }
-    return Promise.resolve(fill(msg.username, msg.password));
+    const result = fill(msg.username, msg.password);
+    if (result.filledPassword || !msg.expectedOrigin) return Promise.resolve(result);
+    // Client-rendered forms can appear after the tab's load event.
+    return new Promise(resolve => {
+      let retryTimer;
+      const retryFill = () => {
+        if (location.origin !== msg.expectedOrigin) { finish(result); return; }
+        const retry = fill(msg.username, msg.password);
+        if (retry.filledPassword) finish(retry);
+      };
+      const observer = new MutationObserver(() => {
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(retryFill, 150);
+      });
+      const finish = value => {
+        observer.disconnect();
+        clearTimeout(timer);
+        clearTimeout(retryTimer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(result), 10000);
+      observer.observe(document.documentElement, {
+        childList: true, subtree: true, attributes: true,
+        attributeFilter: ["type", "style", "class", "hidden", "disabled", "readonly"],
+      });
+    });
   });
 
   function isVisible(el) {
