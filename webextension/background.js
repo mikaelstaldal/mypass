@@ -258,11 +258,17 @@ async function lockVault() {
   // under way is no exception: the user asked for the vault shut.
   settleAllAuthChoices(false);
   browsableSites = [];
+  browseResume = null;
   return { locked: true };
 }
 
 browser.runtime.onMessage.addListener((msg) => {
-  if (msg && msg.cmd === "list-sites") return listSites();
+  if (msg && msg.cmd === "list-sites") return browseSites();
+  if (msg && msg.cmd === "resume-browse") {
+    const result = Date.now() < browseExpires ? browseResume : null;
+    browseResume = null;
+    return result || Promise.resolve(null);
+  }
   if (msg && msg.cmd === "open-site") return openSite(msg.name, msg.url);
   if (msg && msg.cmd === "fill-request") return fillFlow();
   if (msg && msg.cmd === "pick") return pick(msg.tabId, msg.name);
@@ -720,6 +726,26 @@ refreshAuthListeners(0);
 // Metadata is safe to show in the popup; credentials are fetched only after
 // navigation completes and the destination origin has been verified.
 let browsableSites = [];
+// Keep the user's action in the background when pinentry closes the popup.
+let browseResume = null;
+let browseExpires = 0;
+async function browseSites() {
+  if (browseResume && Date.now() < browseExpires) return browseResume;
+  const request = listSites();
+  browseResume = request;
+  browseExpires = Infinity;
+  const result = await request;
+  if (browseResume !== request) return result;
+  browseExpires = Date.now() + 60000;
+  if (!popupOpen) {
+    try { await browser.browserAction.openPopup(); }
+    catch (_) { /* Resume on the next toolbar click if Firefox cannot reopen. */ }
+  } else if (browseResume === request) {
+    browseResume = null;
+  }
+  return result;
+}
+
 async function listSites() {
   try {
     const resp = await send({ type: "list-sites" });

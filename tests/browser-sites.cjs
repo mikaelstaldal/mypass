@@ -45,3 +45,24 @@ test('redirect to another origin cancels filling', async () => {
 test('navigation during host request cancels filling', async () => {
   assert.equal((await scenario('https://example.com/login', 'https://other.example/')).length, 0);
 });
+
+test('browse resumes after pinentry closes the popup without another host request', async () => {
+  let release, calls = 0, opened = 0;
+  const reply = new Promise(resolve => { release = resolve; });
+  const context = vm.createContext({
+    popupOpen: true,
+    browser: { browserAction: { openPopup: async () => { opened++; } } },
+    send: () => { calls++; return reply; },
+    errorMessage: r => r.message,
+  });
+  const source = fs.readFileSync('webextension/background.js', 'utf8');
+  vm.runInContext(source.slice(source.indexOf('let browsableSites = []')), context);
+  const request = context.browseSites();
+  context.popupOpen = false; // pinentry took focus
+  release({ type: 'sites', entries: [{ name: 'chosen', url: 'example.com' }] });
+  await request;
+  assert.equal(opened, 1);
+  const resumed = await vm.runInContext('browseResume', context);
+  assert.equal(resumed.entries[0].name, 'chosen');
+  assert.equal(calls, 1);
+});

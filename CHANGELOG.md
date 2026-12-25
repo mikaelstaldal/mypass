@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.2 (2026-12-25)
+
+- Resume the vault site chooser automatically after unlocking through pinentry.
+
 ## 0.16.1 (2026-12-25)
 
 - Wait for dynamically rendered login forms when opening a site from the vault chooser.
