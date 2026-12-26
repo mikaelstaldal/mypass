@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.3 (2026-12-26)
+
+- Update the locked kasuari dependency to fix Cargo dependency resolution during builds.
+
 ## 0.16.2 (2026-12-25)
 
 - Resume the vault site chooser automatically after unlocking through pinentry.
